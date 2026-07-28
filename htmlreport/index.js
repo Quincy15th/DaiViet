@@ -1,330 +1,616 @@
-var _context=null;
-var _report={filter:"",parameter:{Parameter:{_order:[]}}};
-var _record=null;
-var _func=["()","sum()","NUT.loginUser()","NUT.now()","NUT.nowDate()","NUT.nowMonth()","NUT.nowYear()","NUT.fNum()","NUT.fDate()","NUT.num2text()"];
+import {
+  w2ui,
+  w2layout,
+  w2utils,
+  w2popup,
+  w2prompt,
+  w2sidebar,
+  w2confirm,
+  w2form,
+} from "../../lib/w2ui.es6.src.js";
+import { SqlREST } from "../js/sqlrest.js";
 
-function body_onLoad(){
-	var user=_context.user;
-	PgREST.auth=["Bearer "+user.ssign,"Bearer "+user.sign];
-	
-	$(divRpt_Layout).w2layout({
-		name: "layoutMain",
-		panels: [
-			{ type: 'top', size: '28px', content: '<div id="divRpt_Top"></div>' },
-			{ type: 'left', size: '310px', resizable: true, content: '<div id="divRpt_Left" class="nut-full"></div>' },
-			{ type: 'main', content: '<div id="divRpt_Tool"></div><div id="divRpt_Html" class="nut-full" contentEditable="true" style="background:white" ondragover="allowDrop()" ondrop="drop()">[Copy Excel/Word & Paste here]</div><textarea id="txtRpt_Code" class="nut-full" style="color:white;background:black;font:10pt Courier;display:none"></textarea>' },
-			{ type: 'right', size:'440px', resizable: true, content: '<div id="divRpt_Right" class="nut-full"><div id="divRpt_Tab"></div><div class="nut-full" id="divRpt_tabSource"><div id="capSource">Click Connect to Open</div><table id="tblRpt_Source" border="1"></table></div><div id="divRpt_tabFilter" style="display:none">Where: <textarea id="txtRpt_Filter" style="width:100%"></textarea></div><div id="divRpt_tabPara" style="display:none"></div></div>' }
-		]
-	});
-	
-	loadMenu()
-	//Parameter
-	var id="divRpt_tabPara";
-	var div=document.getElementById(id);
-	
-	if(w2ui[id]){
-		w2ui[id].record=_report.parameter;
-		w2ui[id].render(div);
-	} else $(div).w2form({ 
-		name: id,
-		fields: [{field:'Parameter',type:'map',html:{key:{attr:'placeholder="Parameter name"',text:' = '},value:{attr:'placeholder="Default value"'}}}],
-		record: _report.parameter
-	})
-	
-	$('#divRpt_Tab').w2tabs({
-		name: 'divRpt_Tab',
-		tabs: [{id:"tabSource",text:"Data source"},{id:"tabFilter",text:"Filter"},{id:"tabPara",text:"Parameter"}],
-		active: "tabSource",
-		onClick:function(evt){
-			var id=evt.tab.id;
-			for(var i=0;i<this.tabs.length;i++){
-				var tab=this.tabs[i];
-				var divTab=document.getElementById("divRpt_"+tab.id);
-				divTab.style.display=(tab.id==id)?"":"none";
-			}
-			if(id=="tabPara")w2ui["divRpt_tabPara"].resize();
-		}
-	});
-	$(divRpt_Top).w2toolbar({
-		name: "divRpt_Top",
-		items: [{type:'html',id:"LOGO",html:'<i class="nut-link"><img id="imgClientLogo" width="20" height="20" src="favicon.ico"/> Report 1.0 > '+user.username+'</i>'},
-			{type:'spacer'},
-			{type:'button',id:"CONN",text:'📡 Connect',tooltip:"Connect to Data source"},
-			{type:'button',id:"SAVE",text:'💾 Save',tooltip:"Save Report"},
-			{type:'button',id:"VIEW",text:'🖨️ Preview',tooltip:"Preview Report"}],
-		onClick:tool_onClick
-	})
-	$(divRpt_Tool).w2toolbar({
-		name: "divRpt_Tool",
-		items: [{type:'button',id:"bold",text:'<b>B</b>',tooltip:"Bold font [Ctrl+B]"},
-			{type:'button',id:"italic",text:'<i><b>I</b></i>',tooltip:"Italic font [Ctrl+I]"},
-			{type:'button',id:"underline",text:'<i><b>U</b></i>',tooltip:"Underline font [Ctrl+U]"},
-			{type:'button',id:"strikeThrough",text:'<s><b>S</b></s>',tooltip:"Strike font"},
-			{type:'button',id:"increaseFontSize",text:'🗚',tooltip:"Increase size (firefox)"},
-			{type:'button',id:"decreaseFontSize",text:'🗛',tooltip:"Decrease size (firefox)"},
-			{type:'button',id:"justifyLeft",text:'├',tooltip:"Left text"},
-			{type:'button',id:"justifyCenter",text:'┼',tooltip:"Center text"},
-			{type:'button',id:"justifyRight",text:'┤',tooltip:"Right text"},
-			{type:'button',id:"justifyFull",text:'≡',tooltip:"Justify text"},
-			{type:'button',id:"indent",text:'»',tooltip:"Indent in"},
-			{type:'button',id:"outdent",text:'«',tooltip:"Indent out"},
-			{type:'button',id:"undo",text:'⭯',tooltip:"Undo [Ctrl+Z]"},
-			{type:'button',id:"redo",text:'⭮',tooltip:"Redo [Ctrl+Y]"},
-			{type:'spacer'},
-			{type:'button',id:"detail",text:'📑 Detail',tooltip:"Set Table Detail"},
-			{type:'button',id:"id",text:'🆔 Set ID',tooltip:"Set Element ID"},
-			{type:'break'},
-			{type:'check',id:"code",text:'-/-',tooltip:"Show code"}],
-		onClick:tool_onClick
-	})
-}
+// Khởi tạo các biến môi trường
+NUT.ds = SqlREST;
+NUT.w2ui = w2ui;
+NUT.w2utils = w2utils;
+NUT.w2confirm = w2confirm;
+NUT.w2popup = w2popup;
+NUT.w2prompt = w2prompt;
 
-function newReport(){
-	w2confirm('Create new report? Current changes will NOT SAVE.').yes(function(){
-		_report={filter:"",parameter:{Parameter:{_order:[]}}};
-		_record=null;
-		divRpt_Html.innerHTML=txtRpt_Code.value="[Copy Excel/Word & Paste here]";
-		txtRpt_Filter.value="";
-		tblRpt_Source.innerHTML="";
-		var form=w2ui["divRpt_tabPara"];
-		form.record=_report.parameter;
-		form.refresh("Parameter");
-	});
-}
-function loadMenu(){
-	NUT_DS.select({srl:"syswindow",order:"windowname",where:[["siteid","=",_context.user.siteid],["windowtype","=","report"]]},function(res){
-		var nodes=[], lookup={};			
-		for(var i=0;i<res.length;i++){
-			var rec=res[i];
-			var node={count:'<span onclick="delete_onClick('+rec.windowid+')" title="Delete">❌</span>', id:rec.windowid, text: rec.windowname, img: 'icon-page', tag:rec};
-			if(lookup[rec.applicationid]){//has parent
-				lookup[rec.applicationid].nodes.push(node)
-			}else{
-				var parent={type:'menu', id:"app_"+rec.applicationid, text: _context.apps[rec.applicationid].name, group:true, expanded:true, nodes:[node]};
-				lookup[rec.applicationid]=parent;
-				nodes.push(parent);
-			}
-		};
-		var id='menuleft';
-		if(w2ui[id]){
-			w2ui[id].nodes=nodes;
-			w2ui[id].render(divRpt_Left);
-		}else $(divRpt_Left).w2sidebar({name:id,topHTML:"<button style='margin:3px;padding:5px' onclick='newReport()'>📝 New Report</button><button style='float:right;margin:3px;padding:5px' onclick='loadMenu()' title='Refresh'> ⭯ </button>",nodes: nodes,onClick:menu_onClick});
-	});
-}
-function menu_onClick(evt){
-	var tag=evt.item?((!evt.item.group)?evt.item.tag:(evt.subItem&&!evt.subItem.group?evt.subItem.tag:null)):evt.node.tag;
-	if(tag){
-		_record=tag;
-		NUT_DS.select({srl:"syscache",where:["windowid","=",tag.windowid]},function(res){
-			if(res.length){
-				_report=zipson.parse(res[0].config);
-				_report.name=_record.windowname;
-				divRpt_Html.innerHTML=_report.html;
-				txtRpt_Code.value=_report.html;
-				txtRpt_Filter.value=_report.filter;
-				var form=w2ui["divRpt_tabPara"];
-				form.record=_report.parameter;
-				form.refresh("Parameter");
-				loadDataSource();
-			}
-		});
-	}
-}
-function delete_onClick(reportid){
-	this.event.stopPropagation();
-	w2confirm('<span style="color:red">Delete selected Report?</span>').yes(function(){
-		var where=["windowid","=",reportid];
-		NUT_DS.delete({srl:"syscache",where:where},function(){
-			NUT_DS.delete({srl:"syswindow",where:where},function(){
-				NUT.tagMsg("Report deleted.","lime");
-			})
-		})
-	 });
-}
-function tool_onClick(evt){
-	var item=evt.subItem?evt.subItem:evt.item;
-	switch(item.id){
-		case "id":
-			var node=window.getSelection().baseNode;
-			while(node){
-				if(node.tagName=="SPAN")break;
-				node=node.parentNode;
-			}
-			if(node){
-				w2prompt({label:"{"+node.innerHTML+"} ID",title:"Set element ID",value:node.id}).ok(function(value){
-					if(value&&value!=node.id){
-						var ele=document.getElementById(value);
-						if(ele){
-							ele.id="";
-							ele.title="";
-						}
-						node.id=value;
-						node.title=value;
-					}
-				});
-			}else NUT.tagMsg("Click a element to set as ID","yellow");
-			break;
-		case "detail":
-			var node=window.getSelection().baseNode;
-			while(node){
-				if(node.tagName=="TR")break;
-				node=node.parentNode;
-			}
-			if(node){
-				var ele=document.getElementById("rowDetail");
-				if(ele)ele.id="";
-				node.id="rowDetail";
-			}else NUT.tagMsg("Click a row to set as Detail","yellow");
-			break;
-		case "CONN":
-			NUT_DS.select({srl:"sysservice",order:"servicename",where:["siteid","=",_context.user.siteid]},function(services){
-				var cbo=document.createElement("select");
-				cbo.id="cboRpt_Service";
-				for(var i=0;i<services.length;i++){
-					var service=services[i];
-					var opt=document.createElement("option");
-					opt.value=service.serviceid;
-					opt.innerHTML=service.servicename;
-					cbo.add(opt);
-				}
-				cbo.setAttribute("onchange","cboRpt_Service_onChange(this.value)");
-				w2popup.open({
-					title: '📡 <i>Connect to Service</i>',
-					modal:true,
-					width: 320,
-					height: 150,
-					body: "<table style='margin:auto'><tr><td>Service*</td><td>"+cbo.outerHTML+"</td></tr><tr><td>Table*</td><td><select id='cboRpt_Table' style='width:100%'></select></td></tr></table>",
-					buttons: '<button class="w2ui-btn" onclick="w2popup.close()">⛌ Close</button><button class="w2ui-btn" onclick="_report.tableid=cboRpt_Table.value;_report.tableurl=cboRpt_Table.options[cboRpt_Table.selectedIndex].tag;loadDataSource();w2popup.close()">✔️ Connect</button>'
-				});
-				cboRpt_Service_onChange(cbo.value);
-			});
-			break;
-		case "SAVE":
-			var items=[];
-			for(var key in _context.apps)if(_context.apps.hasOwnProperty(key)){
-				var app=_context.apps[key];
-				if(app.type=="app"&&app.applicationid)items.push({id:app.applicationid,text:app.name});
-			}
-			var id="dlgReport_Save";
-			w2popup.open({
-				title:"💾 Report save",
-				modal:true,
-				width: 500,
-				body: '<div id="'+id+'" class="nut-full"></div>',
-				onOpen:function(evt){
-					evt.onComplete=function(){
-						var div=document.getElementById(id);
-						_report.parameter
-						if(w2ui[id]){
-							w2ui[id].record=_record;
-							w2ui[id].render(div);
-						}else $(div).w2form({ 
-							name: id,
-							fields: [{field:'windowid',disabled:true,type:'text',html:{label:"Report ID"}},
-								{field:'applicationid',type:'select',required:true,options:{items:items},html:{label:"Application"}},
-								{field:'windowname',required:true,type:'text',html:{label:"Report name"}},
-								{field:'description',type:'textarea',html:{label:"Description"}}],
-							record:_record,
-							actions: {
-								"⛌ Close": function () {
-									w2popup.close();
-								},
-								"✔️ Ok": function (evt) {
-									_report.parameter=w2ui["divRpt_tabPara"].record;
-									_report.html=divRpt_Html.innerHTML;
-									_report.filter=txtRpt_Filter.value;
-									this.record.siteid=_context.user.siteid;
-									this.record.windowtype="report";
-										
-									if(_record){//update report
-										_record=this.record;
-										var where=["windowid","=",_record.windowid];
-										NUT_DS.update({srl:"syswindow",data:_record,where:where},function(res){
-											NUT_DS.update({srl:"syscache",data:{config:zipson.stringify(_report)},where:where},function(res){
-												NUT.tagMsg("Report's updated.","lime");
-											});
-										});
-									}else{
-										NUT_DS.insert({srl:"syswindow",data:this.record},function(res){
-											if(res.length){
-												_record=res[0];
-												NUT_DS.insert({srl:"syscache",data:{siteid:_record.siteid,applicationid:_record.applicationid,windowid:_record.windowid,config:zipson.stringify(_report)}},function(res){
-													NUT.tagMsg("Report's inserted.","lime");
-												});
-											} else NUT.tagMsg("Insert syswindow error!","red");
-										});
-									}
-									
-									w2popup.close();
-								}
-							}
-						})
-					}
-				}
-			});
-			break;
-		case "VIEW":
-			_report.parameter=w2ui["divRpt_tabPara"].record;
-			_report.html=divRpt_Html.innerHTML;
-			_report.filter=txtRpt_Filter.value;
-			NUT.runReport(_report);
-			break;
-		case "CLOSE":
-			w2popup.close();
-			break;
-		case "code":
-			if(item.checked)divRpt_Html.innerHTML=txtRpt_Code.value;
-			else txtRpt_Code.value=divRpt_Html.innerHTML;
-			divRpt_Html.style.display=(item.checked?"":"none");
-			txtRpt_Code.style.display=(item.checked?"none":"");
-			break;
-		default:
-			document.execCommand(item.id);
-			break;
-	}
+// --- QUẢN LÝ TRẠNG THÁI ---
+let _selectedAppId = null;
+let _selectedServiceUrl = null;
+let _currentReportId = null;
+let _currentReportName = "";
+let _currentTemplateString = null;
+
+let stiViewer = null;
+let stiDesigner = null;
+
+// --- KHỞI TẠO ỨNG DỤNG ---
+window.onload = function () {
+  window.n$ = window.n$ || {};
+  const urlParams = new URLSearchParams(window.location.search);
+  for (const [key, value] of urlParams.entries()) {
+    n$[key.toLowerCase()] = value;
+  }
+
+  // 1. FIX LỖI TOKEN
+  let rawToken =
+    n$.token ||
+    (window.parent &&
+      window.parent.NUT &&
+      window.parent.NUT.ds &&
+      window.parent.NUT.ds.token);
+  if (rawToken) {
+    let cleanToken = String(rawToken)
+      .replace(/ /g, "+")
+      .replace("Bearer ", "")
+      .trim();
+    SqlREST.token = "Bearer " + cleanToken;
+    n$.token = cleanToken;
+  }
+
+  // 2. NHẬN SITE ID
+  let siteId =
+    n$.siteid ||
+    (window.parent && window.parent.NUT && window.parent.NUT.siteid) ||
+    (window.parent && window.parent.n$ && window.parent.n$.siteid) ||
+    localStorage.getItem("siteid") ||
+    "";
+
+  if (siteId && siteId !== "undefined" && siteId !== "null") {
+    n$.siteid = siteId;
+    NUT.siteid = siteId;
+  } else {
+    delete n$.siteid;
+    if (typeof NUT !== "undefined") delete NUT.siteid;
+  }
+
+  // 3. ĐỒNG BỘ ĐƯỜNG DẪN API
+  let serviceUrl =
+    n$.serviceurl ||
+    (window.parent && window.parent.NUT && window.parent.NUT.URL);
+  if (serviceUrl) {
+    if (!serviceUrl.endsWith("/")) serviceUrl += "/";
+    NUT.URL = serviceUrl;
+  }
+
+  // Cấu hình Theme theo chuẩn DataRock
+  if (n$.theme && n$.theme !== "w2ui.min") {
+    let cssEl = document.getElementById("cssMain");
+    if (cssEl) cssEl.href = "../lib/" + n$.theme + ".css";
+    document.body.className = document.body.className
+      .replace(/\btheme-\S+/g, "")
+      .trim();
+    document.body.classList.add("theme-" + n$.theme);
+  }
+
+  if (!n$.locale) n$.locale = "en-US";
+
+  stiViewer = new Stimulsoft.Viewer.StiViewer(null, "StiViewer", false);
+  stiDesigner = new Stimulsoft.Designer.StiDesigner(null, "StiDesigner", false);
+
+  stiDesigner.onSaveReport = function (args) {
+    _currentTemplateString = args.report.saveToJsonString();
+    executeSaveReportToZilcode();
+  };
+
+  try {
+    new w2layout({
+      name: "layMain",
+      style: "width:100%;height:100%;top:0;margin:0",
+      panels: [
+        {
+          type: "top",
+          size: 38,
+          style:
+            "background-color: #1e293b; color: white; display:flex; align-items:center; padding-left:10px;",
+          html: '<i class="nut-link" style="font-weight:bold; font-size:14px;"><img id="imgLogo" width="20" height="20" src="favicon.ico" style="vertical-align:middle; margin-right:5px;"/> Stimulsoft Analyst Workspace</i>',
+        },
+        {
+          type: "left",
+          size: 280,
+          resizable: true,
+          style: "border-right: 1px solid #dfdfdf",
+          html: '<div id="divLeft" class="nut-full" style="height:100%;"></div>',
+        },
+        {
+          type: "main",
+          style: "background-color: #ffffff; overflow: hidden;",
+          html: '<div id="divMainWorkspace" class="nut-full" style="height:100%;"></div>',
+        },
+      ],
+    }).render(document.getElementById("divApp"));
+
+    new w2layout({
+      name: "layWorkspace",
+      box: "#divMainWorkspace",
+      panels: [
+        {
+          type: "top",
+          size: 50,
+          style:
+            "background-color: #f8fafc; border-bottom:1px solid #e2e8f0; display:flex; align-items:center; padding: 0 10px;",
+          // Chuyển nút về mặc định w2ui-btn
+          html: `
+            <div style="display:flex; gap:12px; align-items:center; height:100%; font-family:sans-serif;">
+              <button class="w2ui-btn" onclick="openStimulsoftDesigner()"><img src="../img/edit.png" width="14" style="vertical-align:middle; margin-right:4px;"/> Design Report</button>
+              <button class="w2ui-btn" onclick="openStimulsoftViewer()"><img src="../img/view.png" width="14" style="vertical-align:middle; margin-right:4px;"/> View Report</button>
+              <div style="width: 1px; height: 20px; background-color: #cbd5e1; margin: 0 5px;"></div>
+              <button class="w2ui-btn" onclick="forceSaveReport()"><img src="../img/drive_disk.png" width="14" style="vertical-align:middle; margin-right:4px;"/> Lưu Thiết Kế</button>
+              <span id="lblStatusInfo" style="color: #64748b; font-size:12px; font-style:italic; margin-left:15px; border-left: 2px solid #cbd5e1; padding-left:15px;">Vui lòng chọn ứng dụng hoặc báo cáo...</span>
+            </div>
+          `,
+        },
+        {
+          type: "main",
+          style: "background-color: #ffffff;",
+          html: `
+            <div id="stiViewerContainer" class="sti-container" style="display:none; height:100%; width:100%;"></div>
+            <div id="stiDesignerContainer" class="sti-container" style="display:none; height:100%; width:100%;"></div>
+          `,
+        },
+      ],
+    });
+  } catch (err) {
+    console.error("Lỗi khởi tạo Layout:", err);
+  }
+
+  w2utils
+    .locale(n$.locale)
+    .then(() => checkViewModeOrInit())
+    .catch(() => checkViewModeOrInit());
+};
+
+// --- HÀM: PHÂN LUỒNG ADMIN & USER ---
+function checkViewModeOrInit() {
+  const urlParams = new URLSearchParams(window.location.search);
+  const viewmodeParam = urlParams.get("viewmode") || urlParams.get("VIEWMODE");
+  const isViewMode = viewmodeParam === "true";
+  const reqReportId = urlParams.get("reportid") || urlParams.get("REPORTID");
+  const reqAppId = urlParams.get("appid") || urlParams.get("APPID");
+  const reqReportType =
+    urlParams.get("reporttype") || urlParams.get("REPORTTYPE");
+
+  if (isViewMode && (reqReportId || (reqAppId && reqReportType))) {
+    if (w2ui.layMain) {
+      w2ui.layMain.hide("left");
+      w2ui.layMain.hide("top");
+    }
+    if (w2ui.layWorkspace) {
+      w2ui.layWorkspace.hide("top");
+    }
+
+    document.getElementById("lblStatusInfo").innerText =
+      "Đang tải mẫu báo cáo...";
+
+    if (reqReportId) {
+      loadAndRenderReport(reqReportId);
+    } else {
+      resolveReportIdByAppAndType(
+        reqAppId,
+        reqReportType,
+        function (resolvedId) {
+          if (resolvedId) {
+            loadAndRenderReport(resolvedId);
+          } else {
+            console.error(
+              "🛑 Không tìm thấy báo cáo phù hợp cho appid=" +
+                reqAppId +
+                ", reporttype=" +
+                reqReportType,
+            );
+          }
+        },
+      );
+    }
+  } else {
+    initSidebar();
+  }
 }
 
-function cboRpt_Service_onChange(value){
-	NUT_DS.select({srl:"systable",order:"tablename",where:["serviceid","=",value]},function(tables){
-		cboRpt_Table.innerHTML="";
-		for(var i=0;i<tables.length;i++){
-			var table=tables[i];
-			var opt=document.createElement("option");
-			opt.value=table.tableid;
-			opt.innerHTML=table.tablename;
-			opt.tag=table.urledit;
-			cboRpt_Table.add(opt);
-		}
-	});
+// Tra cứu reportid động theo appid + reporttype
+function resolveReportIdByAppAndType(appId, reportType, callback) {
+  NUT.ds.select(
+    {
+      url: NUT.URL + "n_report",
+      select: "reportid,reportname,appid,reporttype",
+      where: [
+        ["appid", "=", appId],
+        ["reporttype", "=", reportType],
+      ],
+    },
+    function (res) {
+      if (res.success && Array.isArray(res.result) && res.result.length > 0) {
+        const best =
+          res.result.find(
+            (r) => r.reportname && String(r.reportname).trim() !== "",
+          ) || res.result[0];
+        return callback(best.reportid);
+      }
+      callback(null);
+    },
+  );
 }
-function loadDataSource(){
-	if(_report.tableid)NUT_DS.select({srl:"syscolumn",order:"columnname",where:["tableid","=",_report.tableid]},function(columns){
-		tblRpt_Source.innerHTML="<th>Field</th><th>Function</th><th>Parameter</th>";
-		capSource.innerHTML=_report.tableurl;
-		var paras=_report.parameter.Parameter._order;
-		columns.unshift({columnname:"@stt"});
-		for(var i=0;i<columns.length;i++){
-			var column=columns[i];
-			var row=tblRpt_Source.insertRow();
-			row.innerHTML="<td><span class='"+RPT_VAR_CLASS+"' draggable='true' ondragstart='drag()'>"+(i?"r."+column.columnname:column.columnname)+"</span></td>"+(i<_func.length?"<td><span class='"+(i>=2?RPT_FUNC_CLASS:RPT_SUM_CLASS)+"' draggable='true' ondragstart='drag()'>"+_func[i]+"</span></td>":"<td></td>")+(i<paras.length?"<td><span class='"+RPT_PARA_CLASS+"' draggable='true' ondragstart='drag()'>p['"+paras[i]+"']</span></td>":"<td></td>");
-		}
-	});
+
+// Tải mẫu báo cáo theo reportid và render lên viewer
+function loadAndRenderReport(reportId) {
+  NUT.ds.select(
+    { url: NUT.URL + "n_report", where: ["reportid", "=", reportId] },
+    function (res) {
+      if (res.success && res.result.length > 0) {
+        const rpt = res.result[0];
+        _selectedAppId = rpt.appid;
+        _currentReportName = rpt.reportname;
+        _currentReportId = rpt.reportid;
+
+        if (rpt.contentjson) {
+          try {
+            const cJson = JSON.parse(rpt.contentjson);
+            _selectedServiceUrl = cJson.u || NUT.URL;
+            if (cJson.z && cJson.t) {
+              _currentTemplateString = JSON.stringify(zipson.parse(cJson.t));
+            } else {
+              _currentTemplateString = cJson.t;
+            }
+            openStimulsoftViewer();
+          } catch (e) {
+            console.error("🛑 Lỗi giải nén JSON mẫu báo cáo!", e);
+          }
+        }
+      } else {
+        console.error("🛑 Không tìm thấy mã báo cáo: " + reportId);
+      }
+    },
+  );
 }
-function drag(){
-	this.event.dataTransfer.setData("html", this.event.target.outerHTML);
+
+// --- 1. SIDEBAR & LOAD DATA ---
+function initSidebar() {
+  new w2sidebar({
+    name: "mnuMain",
+    box: "#divLeft",
+    flatButton: true,
+    topHTML: `<input class='w2ui-input' style='width:100%; padding:5px;' placeholder='Tìm kiếm mẫu...'/>`,
+    nodes: [],
+    onClick: function (evt) {
+      const node = evt.object || evt.node;
+      if (!node || !node.isReportNode) {
+        if (node && node.id.startsWith("app-")) {
+          _selectedAppId = node.id.replace("app-", "");
+          document.getElementById("lblStatusInfo").innerText =
+            `Đã chọn App: ${node.text.replace(/<[^>]*>?/gm, "")}`;
+        }
+        return;
+      }
+      _selectedAppId = node.parent.id.replace("app-", "");
+      _currentReportName = node.text;
+      _currentReportId = node.reportId;
+
+      _selectedServiceUrl = node.serviceUrl || NUT.URL;
+      _currentTemplateString = node.templateData;
+
+      document.getElementById("lblStatusInfo").innerText =
+        `Đang xem: ${node.text}`;
+      openStimulsoftViewer();
+    },
+    onFlat: function (evt) {
+      w2ui.layMain.sizeTo("left", this.flat ? 280 : 45);
+      document.getElementById("divLeft").style.width = this.flat
+        ? "280px"
+        : "45px";
+    },
+  });
+
+  NUT.ds.select(
+    {
+      url: NUT.URL + "n_app",
+      order: "orderno",
+      where: ["apptype", "<>", "engine"],
+    },
+    function (res) {
+      if (!res.success) {
+        NUT.notify("Lỗi tải danh sách App: " + res.result, "red");
+        return;
+      }
+
+      const apps = res.result || res.data || [];
+
+      if (Array.isArray(apps) && apps.length > 0) {
+        const nodes = apps.map((app) => ({
+          id: "app-" + (app.appid || app.id),
+          text:
+            String(app.appname || app.name).toUpperCase() +
+            `<span></span><a class='nut-badge' onclick='event.stopPropagation();createNewReport("${app.appid || app.id}")' title='New Report' style='cursor:pointer; margin-left:8px; font-size:14px;'>➕</a>`,
+          expanded: true,
+          group: true,
+          nodes: [],
+        }));
+        w2ui.mnuMain.add(nodes);
+        apps.forEach((app) => loadReportsForApp(app.appid || app.id));
+      } else {
+        NUT.notify("⚠️ Site chưa có Application nào", "yellow");
+      }
+    },
+  );
 }
-function allowDrop() {
-	this.event.preventDefault();
+
+function loadReportsForApp(appId) {
+  NUT.ds.select(
+    {
+      url: NUT.URL + "n_report",
+      select: "reportid,reportname,appid,tableid,contentjson",
+      where: [
+        ["appid", "=", appId],
+        ["reporttype", "=", "rpt"],
+      ],
+      order: "reportname",
+    },
+    function (rRes) {
+      if (!rRes.success) return;
+      const reports = rRes.result || rRes.data || [];
+
+      if (Array.isArray(reports) && reports.length > 0) {
+        const reportNodes = reports.map((rpt) => {
+          let savedServiceUrl = NUT.URL;
+          let templateStr = null;
+          if (rpt.contentjson) {
+            try {
+              const cJson = JSON.parse(rpt.contentjson);
+              savedServiceUrl = cJson.u || NUT.URL;
+              if (cJson.z && cJson.t) {
+                templateStr = JSON.stringify(zipson.parse(cJson.t));
+              } else {
+                templateStr = cJson.t;
+              }
+            } catch (e) {
+              console.warn("Lỗi đọc JSON:", e);
+            }
+          }
+          return {
+            id: "rpt-" + rpt.reportid,
+            text: rpt.reportname,
+            icon: "nut-img-analyst",
+            count: `<a onclick='event.stopPropagation();deleteReport("${rpt.reportid}")' title='Delete' style='cursor:pointer;'>➖</a>`,
+            isReportNode: true,
+            reportId: rpt.reportid,
+            serviceUrl: savedServiceUrl,
+            templateData: templateStr,
+          };
+        });
+        w2ui.mnuMain.add("app-" + appId, reportNodes);
+      }
+    },
+  );
 }
-function drop() {
-	var evt=this.event;
-	evt.preventDefault();
-	
-	var range=document.caretRangeFromPoint(evt.clientX, evt.clientY);
-	var selection = window.getSelection();
-	selection.removeAllRanges();
-	selection.addRange(range);
-	divRpt_Html.focus();
-	document.execCommand('insertHTML',false, "&nbsp;"+evt.dataTransfer.getData("html")+"&nbsp;");
+
+// --- 2. THÊM / XÓA BÁO CÁO (Đã sử dụng cấu trúc Dialog chuẩn của NUT) ---
+window.createNewReport = function (appId) {
+  _selectedAppId = appId;
+  _currentReportId = null;
+  _currentTemplateString = null;
+
+  NUT.openDialog({
+    title: "Tạo Báo Cáo",
+    width: 360,
+    height: 180,
+    div: "<table style='margin:auto; width: 100%; padding: 10px;'><tr><td>Tên báo cáo<sup style='color:red'>*</sup> </td><td><input id='txtName' value='BC Doanh Thu' class='w2ui-input' style='width: 100%;'/></td></tr></table>",
+    onOpen: function (evt) {
+      evt.onComplete = function () {
+        let ipt = document.getElementById("txtName");
+        if (ipt) ipt.focus();
+      };
+    },
+    actions: {
+      _Close: function () {
+        NUT.closeDialog();
+      },
+      _Tạo: function () {
+        let nameField = document.getElementById("txtName");
+        if (nameField && nameField.value.trim() !== "") {
+          _currentReportName = nameField.value.trim().substring(0, 30);
+          document.getElementById("lblStatusInfo").innerText =
+            `Đang tạo: ${_currentReportName}`;
+          document.getElementById("stiViewerContainer").style.display = "none";
+          document.getElementById("stiDesignerContainer").style.display =
+            "none";
+          NUT.closeDialog();
+          openStimulsoftDesigner();
+        } else {
+          NUT.notify("⚠️ Tên báo cáo không được để trống!", "yellow");
+        }
+      },
+    },
+  });
+};
+
+window.deleteReport = function (reportId) {
+  NUT.confirm("Xóa mẫu báo cáo này?", function (evt) {
+    if (evt == "yes") {
+      NUT.ds.delete(
+        { url: NUT.URL + "n_report", where: ["reportid", "=", reportId] },
+        function (res) {
+          if (res.success) {
+            w2ui.mnuMain.remove("rpt-" + reportId);
+            document.getElementById("stiViewerContainer").style.display =
+              "none";
+            document.getElementById("stiDesignerContainer").style.display =
+              "none";
+            _currentReportId = null;
+            NUT.notify("✔️ Đã xóa thành công.", "lime");
+          } else {
+            NUT.notify("🛑 ERROR: " + res.result, "red");
+          }
+        },
+      );
+    }
+  });
+};
+
+// --- 3. FETCH DỮ LIỆU ---
+function fetchReportData(isDesignMode, callback) {
+  if (!_selectedAppId) {
+    return callback({});
+  }
+
+  // Đã xóa dòng set chữ "Đang kiểm tra kết nối dịch vụ..." ở đây
+
+  NUT.ds.select(
+    {
+      url: NUT.URL + "nv_appservice_service",
+      where: ["appid", "=", _selectedAppId],
+    },
+    function (resService) {
+      if (!resService.success || !resService.result.length) return;
+      let realServiceUrl = resService.result[0].url;
+      if (realServiceUrl.endsWith("data/"))
+        realServiceUrl = realServiceUrl.slice(0, -5);
+      if (realServiceUrl.endsWith("/"))
+        realServiceUrl = realServiceUrl.slice(0, -1);
+      _selectedServiceUrl = realServiceUrl;
+
+      NUT.ds.select(
+        {
+          url: NUT.URL + "nv_appservice_table",
+          where: ["appid", "=", _selectedAppId],
+        },
+        function (resTables) {
+          if (!resTables.success || !resTables.result.length) return;
+          const tables = resTables.result;
+          const fetchPromises = tables.map((t) => {
+            const tName = t.tablename || t.name;
+            let dataUrl = realServiceUrl + "/data/" + tName;
+            if (isDesignMode) dataUrl += "?limit=20";
+
+            return fetch(dataUrl, {
+              method: "GET",
+              headers: { Authorization: "Bearer " + n$.token },
+            })
+              .then((r) => r.json())
+              .then((res) => ({
+                name: tName,
+                data: res.result || res.data || [],
+              }))
+              .catch(() => ({ name: tName, data: [] }));
+          });
+
+          Promise.all(fetchPromises).then((results) => {
+            const combinedData = {};
+            results.forEach((r) => {
+              combinedData[r.name] = r.data;
+            });
+            callback(combinedData);
+          });
+        },
+      );
+    },
+  );
+}
+
+// --- 4. STIMULSOFT RENDER ---
+window.openStimulsoftDesigner = function () {
+  if (!_selectedAppId) return;
+  fetchReportData(true, function (combinedData) {
+    const report = new Stimulsoft.Report.StiReport();
+    if (_currentTemplateString) report.load(_currentTemplateString);
+    for (const tableName in combinedData) {
+      report.regData(tableName, tableName, combinedData[tableName]);
+    }
+    report.dictionary.synchronize();
+    stiDesigner.report = report;
+    document.getElementById("stiViewerContainer").style.display = "none";
+    document.getElementById("stiDesignerContainer").style.display = "block";
+    stiDesigner.renderHtml("stiDesignerContainer");
+  });
+};
+
+window.openStimulsoftViewer = function () {
+  if (!_currentTemplateString) return;
+
+  fetchReportData(false, function (combinedData) {
+    const report = new Stimulsoft.Report.StiReport();
+    report.load(_currentTemplateString);
+    for (const tableName in combinedData) {
+      report.regData(tableName, tableName, combinedData[tableName]);
+    }
+
+    report.dictionary.synchronize();
+    const urlParams = new URLSearchParams(window.location.search);
+
+    report.dictionary.variables.list.forEach(function (variable) {
+      var varName = variable.name.toLowerCase();
+      var paramValue = urlParams.get(variable.name) || urlParams.get(varName);
+
+      if (paramValue !== null) {
+        variable.valueObject = decodeURIComponent(paramValue);
+      }
+    });
+
+    stiViewer.report = report;
+    document.getElementById("stiDesignerContainer").style.display = "none";
+    document.getElementById("stiViewerContainer").style.display = "block";
+    stiViewer.renderHtml("stiViewerContainer");
+  });
+};
+
+// --- 5. LƯU THIẾT KẾ ---
+window.forceSaveReport = function () {
+  const isDesignerHidden =
+    document.getElementById("stiDesignerContainer").style.display === "none";
+  if (isDesignerHidden) {
+    NUT.notify("⚠️ Vui lòng mở chế độ Design Report trước khi lưu!", "yellow");
+    return;
+  }
+  _currentTemplateString = stiDesigner.report.saveToJsonString();
+  executeSaveReportToZilcode();
+};
+
+function executeSaveReportToZilcode() {
+  let reportObject = JSON.parse(_currentTemplateString);
+  if (reportObject.ReportInfo) delete reportObject.ReportInfo;
+  if (reportObject.Styles) delete reportObject.Styles;
+
+  const compressedTemplate = zipson.stringify(reportObject);
+  const contentObject = {
+    u: _selectedServiceUrl,
+    t: compressedTemplate,
+    z: true,
+  };
+  const payload = {
+    reportname: String(_currentReportName).substring(0, 30),
+    reporttype: "rpt",
+    tableid: 1,
+    contentjson: JSON.stringify(contentObject),
+    appid: _selectedAppId,
+  };
+
+  if (_currentReportId) {
+    NUT.ds.update(
+      {
+        url: NUT.URL + "n_report",
+        data: payload,
+        where: ["reportid", "=", _currentReportId],
+      },
+      function (res) {
+        if (res.success)
+          NUT.notify("🎉 Đã cập nhật thiết kế báo cáo thành công!", "lime");
+        else NUT.notify("🛑 Lỗi cập nhật: " + res.result, "red");
+      },
+    );
+  } else {
+    NUT.ds.insert(
+      { url: NUT.URL + "n_report", data: payload, returnid: true },
+      function (res) {
+        if (res.success && res.result.length > 0) {
+          _currentReportId = res.result[0];
+          NUT.notify("🎉 Đã tạo mới và lưu báo cáo thành công!", "lime");
+          initSidebar();
+        } else {
+          NUT.notify("🛑 Lỗi lưu mới: " + res.result, "red");
+        }
+      },
+    );
+  }
 }
